@@ -99,16 +99,16 @@ async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
                 })
                 if job:
                     job.status = "completed"
-            case = db.query(Case).filter(Case.id == case_id).first()
-            if case:
-                if final_status == "auto_approved":
-                    case.status = CaseStatus.APPROVED
-                elif final_status == "human_approved":
-                    case.status = CaseStatus.APPROVED
-                elif final_status == "human_rejected":
-                    case.status = CaseStatus.REJECTED
+                case = db.query(Case).filter(Case.id == case_id).first()
+                if case:
+                    if final_status == "auto_approved":
+                        case.status = CaseStatus.APPROVED
+                    elif final_status == "human_approved":
+                        case.status = CaseStatus.APPROVED
+                    elif final_status == "human_rejected":
+                        case.status = CaseStatus.REJECTED
             
-            db.commit()
+                db.commit()
 
         except Exception as e:
            
