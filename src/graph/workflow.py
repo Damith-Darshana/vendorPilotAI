@@ -22,9 +22,7 @@ async def extract_node(state: VendorPilotState) -> dict:
 
   try:
     # Run Gemini's sync extraction in a thread pool to avoid async hang
-    extracted,usage = await asyncio.to_thread(
-      extract_async, state["file_path"]
-    )
+    extracted,usage = await extract_async(state["file_path"],provider="gemini")
     print(f"[EXTRACT] Gemini succeeded")
     return {
        "extracted_doc":extracted,
@@ -125,8 +123,8 @@ def route_decision(state:VendorPilotState)->str:
   if state.get("error"):
     return "human_review"
   findings = state.get("findings",[])
-  has_critical = any(f.get("severity") == "critical" for f in findings)
-  return "human_review" if has_critical else "auto_approve"
+  has_blocking = any(f.get("severity") in ("critical","high") for f in findings)
+  return "human_review" if has_blocking else "auto_approve"
 
 async def auto_approve_node(state:VendorPilotState)->dict:
   """No critical issues; auto-complete"""
