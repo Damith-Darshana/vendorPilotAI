@@ -80,7 +80,7 @@ async def extract_async(file_path:str,provider:str="gemini",max_retries:int = 3)
 
   import pymupdf
   import random
-  import time
+  import asyncio
 
   doc = pymupdf.open(file_path)
   full_text  = ""
@@ -112,7 +112,7 @@ async def extract_async(file_path:str,provider:str="gemini",max_retries:int = 3)
           if attempt < max_retries-1:
             delay = (2**attempt)+ random.uniform(0,1)
             print(f"[GEMINI] 503 overloaded, retrying in {delay:.1f}s (attempt {attempt + 1}/{max_retries})")
-            time.sleep(delay)
+            await asyncio.sleep(delay)
             continue
         raise last_exception if last_exception else exc
         # print(f"\n[FAILED with] - {type(exc).__name__}: {exc}")
@@ -128,6 +128,7 @@ async def extract_async(file_path:str,provider:str="gemini",max_retries:int = 3)
       return extracted, usage
     except Exception as exc:
       print(f"\n[GROQ FAILED with] - {type(exc).__name__}: {exc}")
+      raise
   
   else:
     raise ValueError(f"Unknown Provider : {provider}")
