@@ -7,6 +7,7 @@ export interface Finding{
   message:string;
   rule_id:string;
   page_number:number | null;
+  text_snippet?:string | null;
 
 }
 

@@ -18,10 +18,15 @@ interface CaseWorkspaceProps {
 
 export default function CaseWorkspace({ caseId, findings, jobStatus }: CaseWorkspaceProps) {
   const [targetPage, setTargetPage] = useState<number | undefined>(undefined);
+  const [highlightText, setHighlightText] = useState<string | undefined>(undefined);
 
-  const handleFindingClick = (pageNumber: number | null) => {
-    if (pageNumber) setTargetPage(pageNumber);
+  const handleFindingClick = (finding: Finding) => {
+    if (finding.page_number) setTargetPage(finding.page_number);
+    setHighlightText(finding.text_snippet || finding.message || undefined);
   };
+  
+
+  
 
   return (
     <div>
@@ -36,7 +41,7 @@ export default function CaseWorkspace({ caseId, findings, jobStatus }: CaseWorks
               {findings.map((f) => (
                 <li
                   key={f.id}
-                  onClick={() => handleFindingClick(f.page_number)}
+                  onClick={() => handleFindingClick(f)}
                   className={`border rounded p-3 bg-gray-50 ${f.page_number ? "cursor-pointer hover:bg-gray-100" : ""}`}
                 >
                   <div className="flex items-center gap-2 mb-1">
@@ -62,7 +67,7 @@ export default function CaseWorkspace({ caseId, findings, jobStatus }: CaseWorks
         {/* Right column: PDF */}
         <div>
           <h2 className="text-lg font-semibold mb-3">Document</h2>
-          <PdfViewer caseId={caseId} targetPage={targetPage} />
+          <PdfViewer caseId={caseId} targetPage={targetPage} highlightText={highlightText} />
         </div>
       </div>
 

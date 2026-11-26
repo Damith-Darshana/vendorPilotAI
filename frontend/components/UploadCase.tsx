@@ -67,32 +67,33 @@ export default function UploadCase() {
         `http://localhost:8000/api/v1/jobs/${job_id}/stream`
       );
 
-      console.log(`\n job id :${job_id} \n`);
+     
 
       es.addEventListener("job_started", (e:MessageEvent) => {
-        console.log("job Started Message--",e.data);
         setMessage("Extracting fields--");
       });
       es.addEventListener("progress",(e:MessageEvent)=>{
-        console.log("SSE Progress : ",e.data);
         const data = JSON.parse(e.data);
         if (data.stage =="extracting")setMessage("Extracting fields...");
         if (data.stage == "validating") setMessage("Validating Rules...");
       });
 
       es.addEventListener("hitl_required", (e:MessageEvent) => {
-        console.log("SSE hit1_required:",e.data);
+        setSupplierName("");
+        setFile(null);
         setMessage("Paused for human review. Redirecting...");
         es.close();
-        router.push(`/cases/${case_id}`);
-        router.refresh();
+        window.location.href = `/cases/${case_id}`;
       });
 
       es.addEventListener("job_completed", (e:MessageEvent) => {
-        setMessage("Completed. Redirecting...");
+        setSupplierName("");
+        setFile(null);
+        setMessage("Case created successfully. Redirecting...");
         es.close();
-        router.push(`/cases/${case_id}`);
-        router.refresh();
+          setTimeout(() => {
+            window.location.href = `/cases/${case_id}`;
+          }, 1500);
       });
 
       es.addEventListener("error", () => {

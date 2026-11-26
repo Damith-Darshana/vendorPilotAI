@@ -1,5 +1,6 @@
 import Link from "next/link";
 import UploadCase from "@/components/UploadCase";
+import DeleteCaseButton from "@/components/DeleteCaseButton";
 import { Suspense } from "react";
 
 interface CaseSummary {
@@ -7,6 +8,8 @@ interface CaseSummary {
   supplier_name: string;
   status: string;
   created_at: string;
+  findings_count?: number;
+  max_severity?: string | null;
 }
 
 async function fetchCases(): Promise<CaseSummary[]> {
@@ -21,7 +24,6 @@ async function fetchCases(): Promise<CaseSummary[]> {
   }
 }
 
-// Separate component to handle the async data fetch, wrapped by Suspense
 async function CaseList() {
   const cases = await fetchCases();
 
@@ -31,14 +33,46 @@ async function CaseList() {
 
   return (
     <ul className="space-y-2">
-      {cases.map((c) => (
-        <li key={c.case_id}>
-          <Link
-            href={`/cases/${c.case_id}`}
-            className="block border rounded p-3 hover:bg-gray-50 transition-colors"
+      {cases.map((c) => {
+        const count = c.findings_count ?? 0;
+        const sev = c.max_severity?.toLowerCase();
+
+        return (
+          <li
+            key={c.case_id}
+            className="border rounded p-3 hover:bg-gray-50 transition-colors flex items-center justify-between gap-4"
           >
-            <div className="flex items-center justify-between">
-              <span className="font-medium">{c.supplier_name}</span>
+            <Link href={`/cases/${c.case_id}`} className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-medium truncate">{c.supplier_name}</span>
+
+                {sev && (
+                  <span
+                    className={`text-xs font-semibold px-2 py-0.5 rounded uppercase ${
+                      sev === "critical"
+                        ? "bg-red-100 text-red-700"
+                        : sev === "high"
+                        ? "bg-orange-100 text-orange-700"
+                        : "bg-amber-100 text-amber-700"
+                    }`}
+                  >
+                    {sev}
+                  </span>
+                )}
+
+                {count > 0 && (
+                  <span className="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-700">
+                    {count} {count === 1 ? "finding" : "findings"}
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs text-gray-500 mt-1">
+                {c.case_id} · {new Date(c.created_at).toLocaleString()}
+              </p>
+            </Link>
+
+            <div className="flex items-center gap-2 shrink-0">
               <span
                 className={`text-xs px-2 py-0.5 rounded ${
                   c.status === "approved"
@@ -50,13 +84,11 @@ async function CaseList() {
               >
                 {c.status}
               </span>
+              <DeleteCaseButton caseId={c.case_id} />
             </div>
-            <p className="text-xs text-gray-500 mt-1">
-              {c.case_id} · {new Date(c.created_at).toLocaleString()}
-            </p>
-          </Link>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -67,12 +99,10 @@ export default function Dashboard() {
       <h1 className="text-2xl font-bold mb-6">VendorPilot Dashboard</h1>
 
       <div className="grid grid-cols-3 gap-8">
-        {/* Upload form */}
         <div className="col-span-1">
           <UploadCase />
         </div>
 
-        {/* Case list wrapped in Suspense to satisfy Next.js 16 caching/streaming rules */}
         <div className="col-span-2">
           <h2 className="text-lg font-semibold mb-3">Cases</h2>
           <Suspense fallback={<p className="text-gray-500">Loading cases...</p>}>
