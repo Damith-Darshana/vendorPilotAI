@@ -13,6 +13,9 @@ def init():
     conn.execute(text(
         "ALTER TABLE findings ADD COLUMN IF NOT EXISTS page_number INTEGER"
     ))
+    conn.execute(text(
+        "ALTER TABLE findings ADD COLUMN IF NOT EXISTS text_snippet TEXT"
+    ))
     conn.commit()
 
   print("creating application tables...")

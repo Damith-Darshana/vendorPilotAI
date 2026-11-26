@@ -11,7 +11,7 @@ from sse_starlette.sse import EventSourceResponse
 from src.api.schemas import CaseCreateResponse, JobStatusResponse
 from src.api.jobs import create_job, get_job_queue, resume_job
 from src.db.database import SessionLocal
-from src.db.models import Case, Job, Finding, Document as DocumentModel,JobMetrics
+from src.db.models import Case, Job, Finding, Document as DocumentModel,JobMetrics, AuditLog
 
 from contextlib import asynccontextmanager
 from psycopg_pool import AsyncConnectionPool
@@ -64,7 +64,13 @@ class CaseDetailResponse(BaseModel):
     created_at: str
     job_status: Optional[str]
 
+SEVERITY_RANK = {
+ "critical": 4,
+ "high": 3,
+ "medium": 2,
+ "low": 1,  
 
+}
 
 
 
@@ -193,15 +199,36 @@ async def list_cases():
     db = SessionLocal()
     try:
         cases = db.query(Case).order_by(Case.created_at.desc()).all()
-        return [
-            {
+        all_findings = db.query(Finding).all()
 
-            "case_id":c.id,
-            "supplier_name":c.supplier_name,
-            "status":c.status.value if hasattr(c.status,"value") else c.status,
-            "created_at":c.created_at.isoformat(),
-            } for c in cases
-        ]
+        # Group findings by case_id
+        findings_by_case: dict[str, list[Finding]] = {}
+        for f in all_findings:
+            findings_by_case.setdefault(f.case_id, []).append(f)
+
+        result = []
+        for c in cases:
+            case_findings = findings_by_case.get(c.id, [])
+            max_sev = None
+            highest_rank = 0
+            for f in case_findings:
+                sev = (f.severity.value if hasattr(f.severity, "value") else str(f.severity)).lower()
+                rank = SEVERITY_RANK.get(sev, 0)
+                if rank > highest_rank:
+                    highest_rank = rank
+                    max_sev = sev
+
+            result.append(
+                {
+                    "case_id": c.id,
+                    "supplier_name": c.supplier_name,
+                    "status": c.status.value if hasattr(c.status, "value") else c.status,
+                    "created_at": c.created_at.isoformat(),
+                    "findings_count": len(case_findings),
+                    "max_severity": max_sev,
+                }
+            )
+        return result
     finally:
         db.close()
 
@@ -226,6 +253,7 @@ async def get_case(case_id: str):
                 "message": f.message, 
                 "rule_id": f.rule_id,
                 "page_number":f.page_number,
+                "text_snippet": getattr(f, "text_snippet", None),
             }
             for f in findings
         ]
@@ -241,6 +269,67 @@ async def get_case(case_id: str):
             findings=findings_list,
             created_at=case.created_at.isoformat(),
         )
+    finally:
+        db.close()
+
+@app.delete("/api/v1/cases/{case_id}")
+async def delete_case(case_id: str):
+    """Delete a case, its database records, its uploaded PDF file, and its LangGraph thread."""
+    db = SessionLocal()
+    try:
+        case = db.query(Case).filter(Case.id == case_id).first()
+        if not case:
+            raise HTTPException(status_code=404, detail="Case not found")
+
+        # 1. Find related document records so we can remove files from disk too
+        docs = db.query(DocumentModel).filter(DocumentModel.case_id == case_id).all()
+        for doc in docs:
+            if doc.filename:
+                file_path = UPLOAD_DIR / doc.filename
+                if file_path.exists():
+                    try:
+                        file_path.unlink()
+                    except OSError as file_err:
+                        # Log or handle if a file is temporarily locked on Windows
+                        print(f"[DELETE] Could not remove file {file_path}: {file_err}")
+
+        # 2. Delete related database records
+        job_ids = [
+            row[0]
+            for row in db.query(Job.id).filter(Job.case_id == case_id).all()
+        ]
+        if job_ids:
+            db.query(JobMetrics).filter(JobMetrics.job_id.in_(job_ids)).delete(
+                synchronize_session=False
+            )
+
+        db.query(JobMetrics).filter(JobMetrics.case_id == case_id).delete(
+            synchronize_session=False
+        )         
+        db.query(DocumentModel).filter(DocumentModel.case_id == case_id).delete()
+        db.query(Finding).filter(Finding.case_id == case_id).delete()
+        db.query(AuditLog).filter(AuditLog.case_id == case_id).delete()
+        db.query(Job).filter(Job.case_id == case_id).delete()
+       
+
+        # 3. Delete the case itself
+        db.delete(case)
+        db.commit()
+
+        # 4. Optional: delete LangGraph checkpoint data for this thread_id
+        checkpointer = getattr(app.state, "checkpointer", None)
+        if checkpointer and hasattr(checkpointer, "adelete_thread"):
+            try:
+                await checkpointer.adelete_thread(case_id)
+            except Exception as cp_err:
+                print(f"[DELETE] Checkpoint cleanup skipped/failed for {case_id}: {cp_err}")
+
+        return {"status": "deleted", "case_id": case_id}
+    except HTTPException:
+        raise
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 

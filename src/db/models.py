@@ -48,6 +48,7 @@ class Finding(Base):
   message = Column(Text, nullable=False)
   rule_id = Column(String, nullable=False)
   page_number = Column(Integer,nullable=True)
+  text_snippet = Column(Text, nullable=True)
   created_at = Column(DateTime, default=lambda:datetime.now(timezone.utc))
 
   case = relationship("Case", back_populates="findings")

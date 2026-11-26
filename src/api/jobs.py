@@ -58,6 +58,7 @@ async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
             except asyncio.TimeoutError:
                 print(f"[JOB] ainvoke TIMED OUT after 30s — graph never started")
                 await queue.put({"event": "error", "data": {"message": "Graph startup timed out"}})
+                return
 
             latency_ms = int((time.time() - start_time)*1000)
             print(f"[JOB {job_id}] Graph finished in {latency_ms:.1f}s. Interrupt: {bool(result.get('__interrupt__'))}")

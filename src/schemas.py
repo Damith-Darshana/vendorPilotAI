@@ -71,4 +71,4 @@ class Finding(BaseModel):
   severity:FindingSeverity
   message:str = Field(description="Human-readable explanation")
   rule_id:str = Field(description = "Which determistic rule fired, e.g., 'EXPIRED_DATE'")
-
+  text_snippet:Optional[str] = Field(default = None, description = "the text snippet caused the findings")

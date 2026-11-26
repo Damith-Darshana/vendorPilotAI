@@ -71,8 +71,15 @@ async def validate_node(state: VendorPilotState) -> dict:
        #Try to get page number from the relevant field's evidence
        field_obj = getattr(doc,f.field_name,None)
        page_num = None
+       snippet = ""
        if field_obj and hasattr(field_obj,"evidence") and field_obj.evidence:
           page_num = field_obj.evidence.page_number
+          snippet = (getattr(field_obj.evidence,"text_snippet",None) or "").strip()
+      
+       #  Fall back if text_snippet is empty
+       if not snippet and field_obj and getattr(field_obj,"value",None):
+          snippet = str(field_obj.value).strip()
+
 
        findings_dicts.append(
        {
@@ -82,6 +89,7 @@ async def validate_node(state: VendorPilotState) -> dict:
            "message": f.message,
            "rule_id": f.rule_id,
            "page_number":page_num,
+           "text_snippet":snippet,
        })
        
        
@@ -99,6 +107,7 @@ async def validate_node(state: VendorPilotState) -> dict:
                 message=f_dict["message"],
                 rule_id=f_dict["rule_id"],
                 page_number = f_dict.get("page_number"),
+                text_snippet = f_dict.get("text_snippet"),
             )
             db.add(db_finding)
         db.commit()
