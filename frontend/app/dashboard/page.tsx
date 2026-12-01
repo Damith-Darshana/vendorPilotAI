@@ -1,5 +1,6 @@
 import Link from "next/link";
 import UploadCase from "@/components/UploadCase";
+import { API_BASE } from "@/lib/api";
 import DeleteCaseButton from "@/components/DeleteCaseButton";
 import { Suspense } from "react";
 
@@ -14,7 +15,7 @@ interface CaseSummary {
 
 async function fetchCases(): Promise<CaseSummary[]> {
   try {
-    const res = await fetch("http://localhost:8000/api/v1/cases", {
+    const res = await fetch(`${API_BASE}/cases`, {
       cache: "no-store",
     });
     if (!res.ok) return [];

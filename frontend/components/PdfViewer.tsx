@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "@/lib/api";
 import { useState, useEffect,useCallback } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -37,7 +38,7 @@ export default function PdfViewer({ caseId, targetPage,highlightText, }: PdfView
     }
   }, [targetPage,pageNumber]);
 
-  const fileUrl = `http://localhost:8000/api/v1/cases/${caseId}/document`;
+  const fileUrl = `${API_BASE}/cases/${caseId}/document`;
 
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
     setNumPages(numPages);

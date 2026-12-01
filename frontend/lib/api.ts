@@ -1,4 +1,9 @@
-const API_BASE = "http://localhost:8000/api/v1";
+const API_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
+if (!API_URL){
+  throw new Error("NEXT_PUBLIC_API_BASE_URL is not configured ");
+
+}
+export const API_BASE = `${API_URL.replace(/\/+$/,"")}/api/v1`;
 
 export interface Finding{
   id:string;

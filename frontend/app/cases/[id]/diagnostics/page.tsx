@@ -1,3 +1,4 @@
+import { API_BASE } from "@/lib/api";
 import Link from "next/link";
 
 interface Metrics {
@@ -12,14 +13,14 @@ interface Metrics {
 async function fetchMetrics(caseId: string): Promise<Metrics | null> {
   // First, get the job_id for this case
   const jobsRes = await fetch(
-    `http://localhost:8000/api/v1/jobs/by-case/${caseId}`,
+    `${API_BASE}/jobs/by-case/${caseId}`,
     { cache: "no-store" }
   );
   if (!jobsRes.ok) return null;
   const job = await jobsRes.json();
 
   const metricsRes = await fetch(
-    `http://localhost:8000/api/v1/jobs/${job.job_id}/metrics`,
+    `${API_BASE}/jobs/${job.job_id}/metrics`,
     { cache: "no-store" }
   );
   if (!metricsRes.ok) return null;

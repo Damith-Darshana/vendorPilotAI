@@ -1,5 +1,5 @@
 "use client";
-
+import { API_BASE } from "@/lib/api";
 import { useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 
@@ -50,7 +50,7 @@ export default function UploadCase() {
     formData.append("file", file);
 
     try {
-      const res = await fetch("http://localhost:8000/api/v1/cases", {
+      const res = await fetch(`${API_BASE}/cases`, {
         method: "POST",
         body: formData,
       });
@@ -64,7 +64,7 @@ export default function UploadCase() {
 
       // Connect SSE stream
       const es = new EventSource(
-        `http://localhost:8000/api/v1/jobs/${job_id}/stream`
+        `${API_BASE}/jobs/${job_id}/stream`
       );
 
      

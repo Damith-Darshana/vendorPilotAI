@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { API_BASE } from "@/lib/api";
 
 interface DeleteCaseButtonProps {
   caseId: string;
@@ -23,7 +24,7 @@ export default function DeleteCaseButton({ caseId }: DeleteCaseButtonProps) {
 
     setDeleting(true);
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/cases/${caseId}`, {
+      const res = await fetch(`${API_BASE}/cases/${caseId}`, {
         method: "DELETE",
       });
       if (!res.ok) {
