@@ -11,7 +11,7 @@ from sse_starlette.sse import EventSourceResponse
 from src.api.schemas import CaseCreateResponse, JobStatusResponse
 from src.api.jobs import create_job, get_job_queue, resume_job
 from src.db.database import SessionLocal
-from src.db.models import Case, Job, Finding, Document as DocumentModel,JobMetrics, AuditLog
+from src.db.models import Case, Job, Finding, Document as DocumentModel,JobMetrics, AuditLog,CaseStatus
 
 from contextlib import asynccontextmanager
 from psycopg_pool import AsyncConnectionPool
@@ -47,10 +47,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="VendorPilot AI API", lifespan=lifespan)
 # Add CORS middleware right after app initialization
+allowed_origins = [
+    origin.strip()
+    for origin in settings.CORS_ORIGINS.split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Or specify ["http://localhost:3000", "http://10.4.2.2:3000"]
-    allow_credentials=True,
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -116,7 +123,7 @@ async def create_case(supplier_name: str = Form(...), file: UploadFile = File(..
     # Create case record
     db = SessionLocal()
     try:
-        case = Case(id=case_id, supplier_name=supplier_name, status="queued")
+        case = Case(id=case_id, supplier_name=supplier_name, status=CaseStatus.QUEUED)
         db.add(case)
    
         #adding the original PDF file as well to the db
@@ -133,6 +140,11 @@ async def create_case(supplier_name: str = Form(...), file: UploadFile = File(..
         raise
     finally:
         db.close()
+
+    # Temporary local copy for LangGraph processing
+    file_path = UPLOAD_DIR / f"{case_id}.pdf"
+
+    file_path.write_bytes(content)
 
     # Start background job
     job_id = create_job(case_id, str(file_path),app.state.checkpointer)

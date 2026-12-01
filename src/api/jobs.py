@@ -40,6 +40,7 @@ async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
 
         #Capture the latency around the full graph invocation
         import time
+        from pathlib import Path
 
         try:
 
@@ -52,13 +53,15 @@ async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
                     config=config,
                     
                 ),
-                timeout = 300.0,
+                timeout = 100.0,
                 )
                 print(f"[JOB] ainvoke completed")
-            except asyncio.TimeoutError:
-                print(f"[JOB] ainvoke TIMED OUT after 30s — graph never started")
-                await queue.put({"event": "error", "data": {"message": "Graph startup timed out"}})
-                return
+
+            except asyncio.TimeoutError as exc:
+                raise TimeoutError(
+                    "Workflow execution exceeded the 300-second limit."
+                ) from exc
+                
 
             latency_ms = int((time.time() - start_time)*1000)
             print(f"[JOB {job_id}] Graph finished in {latency_ms:.1f}s. Interrupt: {bool(result.get('__interrupt__'))}")
@@ -102,10 +105,9 @@ async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
                     job.status = "completed"
                 case = db.query(Case).filter(Case.id == case_id).first()
                 if case:
-                    if final_status == "auto_approved":
+                    if final_status in("auto_approved","human_approved"):
                         case.status = CaseStatus.APPROVED
-                    elif final_status == "human_approved":
-                        case.status = CaseStatus.APPROVED
+                    
                     elif final_status == "human_rejected":
                         case.status = CaseStatus.REJECTED
             
@@ -122,6 +124,7 @@ async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
 
     finally:
         db.close()
+        Path(file_path).unlink(missing_ok=True)
         await queue.put(None)
 
 
