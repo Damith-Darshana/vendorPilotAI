@@ -3,7 +3,7 @@ fastapi
 uvicorn[standard]
 python-multipart
 sse-starlette
-
+supabase
 python-dotenv
 pydantic
 SQLAlchemy
