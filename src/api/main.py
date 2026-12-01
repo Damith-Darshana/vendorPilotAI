@@ -4,7 +4,7 @@ import sys
 import asyncio
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse,Response
 from fastapi.middleware.cors import CORSMiddleware
 from sse_starlette.sse import EventSourceResponse
 
@@ -20,6 +20,9 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from src.config import settings
 from pydantic import BaseModel
 from typing import Optional
+
+from src.storage import upload_pdf, download_pdf
+
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -86,9 +89,29 @@ async def create_case(supplier_name: str = Form(...), file: UploadFile = File(..
     case_id = f"case_{uuid.uuid4().hex[:8]}"
 
     # Save uploaded file
-    file_path = UPLOAD_DIR / f"{case_id}_{file.filename}"
-    content = await file.read()
-    file_path.write_bytes(content)
+    # file_path = UPLOAD_DIR / f"{case_id}_{file.filename}"
+    # content = await file.read()
+    # file_path.write_bytes(content)
+    # Read and validate uploaded PDF
+    content = await file.read(10 * 1024 * 1024 + 1)
+
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail="PDF must be smaller than 10 MB."
+        )
+
+    if not content.startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid PDF file."
+        )
+
+    # Generate a safe storage path
+    storage_path = f"{case_id}/{uuid.uuid4().hex}.pdf"
+
+    # Upload to Supabase Storage
+    upload_pdf(storage_path, content)
 
     # Create case record
     db = SessionLocal()
@@ -100,7 +123,8 @@ async def create_case(supplier_name: str = Form(...), file: UploadFile = File(..
         doc_record = DocumentModel(
             id=f"doc_{uuid.uuid4().hex[:8]}",
             case_id = case_id,
-            filename = file_path.name,
+            # filename = file_path.name,
+            filename = storage_path,
         )
         db.add(doc_record)
         db.commit()
@@ -346,11 +370,13 @@ async def get_case_document(case_id:str):
 
         if not doc:
             raise HTTPException(status_code=404, detail = " No document found for this case")
+        try:
+            pdf_content = download_pdf(doc.filename)
+        except Exception:
+            raise HTTPException(status_code=404,detail= "Original PDF Could not be retrieved.")
 
-        file_path = Path("data/uploads")/doc.filename
-        if not file_path.exists():
-            raise HTTPException(status_code=404, detail = "File not found on disk")
-        return FileResponse(path=str(file_path),media_type="application/pdf")
+        
+        return Response(content = pdf_content, media_type = "application/pdf",headers = { "Content-Disposition": "inline"})
     finally:
         db.close()
 
