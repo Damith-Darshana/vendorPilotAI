@@ -1,50 +1,41 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { getCase } from "@/lib/api";
 import CaseWorkspace from "@/components/CaseWorkspace";
 
+
+function statusClass(status:string){
+  const value = (status || "").toLowerCase();
+  if (value === "approved") return "vp-status-approved";
+  if (value === "rejected") return "vp-status-rejected";
+  if (["needs_review", "awaiting_documents"].includes(value)) return "vp-status-review";
+  if (["queued", "processing"].includes(value)) return "vp-status-processing";
+  return "vp-status-neutral";
+
+}
+
+
 async function CaseContent({ id }: { id: string }) {
   const caseData = await getCase(id);
-
   return (
     <>
-      <h1 className="text-2xl font-bold mb-2">{caseData.supplier_name}</h1>
-      <p className="text-sm text-gray-500 mb-6">
-        Status: <span className="font-mono">{caseData.status}</span> | Case: {caseData.case_id}
-      </p>
-      <CaseWorkspace
-        caseId={caseData.case_id}
-        findings={caseData.findings}
-        jobStatus={caseData.job_status}
-      />
+      <Link href="/dashboard" className="vp-back-link">← Back to supplier workspace</Link>
+      <div className="vp-case-header">
+        <div><p className="vp-eyebrow">Supplier case</p><h1 className="vp-title">{caseData.supplier_name}</h1><p className="vp-case-id">CASE ID · {caseData.case_id}</p></div>
+        <span className={`vp-badge ${statusClass(caseData.status)}`}>{caseData.status.replaceAll("_", " ")}</span>
+      </div>
+      <CaseWorkspace caseId={caseData.case_id} findings={caseData.findings} jobStatus={caseData.job_status} />
     </>
   );
 }
 
+
+
 function CaseSkeleton() {
-  return (
-    <div className="animate-pulse">
-      <div className="h-8 bg-gray-200 rounded w-1/3 mb-2"></div>
-      <div className="h-4 bg-gray-200 rounded w-1/4 mb-6"></div>
-      <div className="grid grid-cols-2 gap-6">
-        <div className="h-64 bg-gray-200 rounded"></div>
-        <div className="h-64 bg-gray-200 rounded"></div>
-      </div>
-    </div>
-  );
+  return <div><div className="vp-skeleton" style={{ width: 100, height: 12, marginBottom: 24 }} /><div className="vp-skeleton" style={{ width: "40%", height: 32, marginBottom: 12 }} /><div className="vp-skeleton" style={{ width: "22%", height: 10, marginBottom: 28 }} /><div className="vp-workspace-grid"><div className="vp-skeleton" style={{ height: 520 }} /><div className="vp-skeleton" style={{ height: 520 }} /></div></div>;
 }
 
-export default async function CasePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function CasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-
-  return (
-    <main className="p-8 max-w-7xl mx-auto">
-      <Suspense fallback={<CaseSkeleton />}>
-        <CaseContent id={id} />
-      </Suspense>
-    </main>
-  );
+  return <main className="vp-container"><Suspense fallback={<CaseSkeleton />}><CaseContent id={id} /></Suspense></main>;
 }
