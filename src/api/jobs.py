@@ -14,7 +14,7 @@ from langgraph.types import Command
 _job_queues: dict[str, asyncio.Queue] = {}
 _job_tasks: dict[str, asyncio.Task] = {}
 
-async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
+async def run_case_job(job_id: str, case_id: str, file_path: str,supplier_name:str, checkpointer):
     """
     Background task: run the LangGraph for a case, emit SSE events.
     """
@@ -49,7 +49,7 @@ async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
             try:
                 result = await asyncio.wait_for(
                 app.ainvoke(
-                    {"file_path": file_path, "case_id": case_id},
+                    {"file_path": file_path, "case_id": case_id,"supplier_name":supplier_name},
                     config=config,
                     
                 ),
@@ -128,7 +128,7 @@ async def run_case_job(job_id: str, case_id: str, file_path: str, checkpointer):
         await queue.put(None)
 
 
-def create_job(case_id: str, file_path: str, checkpointer) -> str:
+def create_job(case_id: str, file_path: str,supplier_name:str, checkpointer) -> str:
     """Create a job record and start the background task. Returns job_id."""
     job_id = f"job_{uuid.uuid4().hex[:12]}"
 
@@ -143,7 +143,7 @@ def create_job(case_id: str, file_path: str, checkpointer) -> str:
     queue = asyncio.Queue()
     _job_queues[job_id] = queue
 
-    task = asyncio.create_task(run_case_job(job_id, case_id, file_path, checkpointer))
+    task = asyncio.create_task(run_case_job(job_id, case_id, file_path,supplier_name, checkpointer))
     _job_tasks[job_id] = task
 
     return job_id
