@@ -55,7 +55,7 @@ allowed_origins = [
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=[allowed_origins,],
     allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=False,
     allow_methods=["*"],
@@ -147,7 +147,7 @@ async def create_case(supplier_name: str = Form(...), file: UploadFile = File(..
     file_path.write_bytes(content)
 
     # Start background job
-    job_id = create_job(case_id, str(file_path),app.state.checkpointer)
+    job_id = create_job(case_id, str(file_path),supplier_name,app.state.checkpointer)
 
     return CaseCreateResponse(case_id=case_id, job_id=job_id, status="queued")
 

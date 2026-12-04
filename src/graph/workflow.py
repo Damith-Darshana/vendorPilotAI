@@ -7,9 +7,10 @@ from src.config import settings
 
 from src.graph.state import VendorPilotState
 from src.extractors.document_extractor import extract_document
-from src.validators.document_validator import validate_document
+from src.validators.document_validator import validate_document,create_finding
 from src.schemas import FindingSeverity
 from src.evaluation.async_extractor import extract_async
+from src.quality.evidence import verify_extraction_evidence
 
 # ---------------------------------------------------------
 # Nodes
@@ -52,9 +53,13 @@ from src.schemas import ExtractedDocument
 async def validate_node(state: VendorPilotState) -> dict:
     """Node 2: Run deterministic validation and persist findings."""
     if state.get("error"):
-        return {}
+        return {
+           "approval_eligible":False,
+           "requires_human_review":True,
+        }
 
     doc_data = state["extracted_doc"]
+
     if isinstance(doc_data,dict):
        doc = ExtractedDocument(**doc_data)
 
@@ -64,16 +69,40 @@ async def validate_node(state: VendorPilotState) -> dict:
     findings = validate_document(doc)
 
 
+    # 1. Verifying Evidence against original PDF
+    evidence_issues = verify_extraction_evidence(
+       doc=doc,
+       file_path=state["file_path"],
+    )
 
-    # Convert to dicts for state
+    # 2. Runing deterministic business validations
+    findings = validate_document(
+       doc = doc,
+       supplier_name=state.get("supplier_name"),
+    )
+
+    # 3. converting evidence issues into findings
+    for issue in evidence_issues:
+       findings.append(create_finding(
+          field_name = issue["field_name"],
+          severity = FindingSeverity.HIGH,
+          message = issue["message"],
+          rule_id = issue["rule_id"],
+       ))
+
+
+
+    # 4. preparing findings for persistence
     findings_dicts =[]
-    for f in findings:
+
+    for finding in findings:
        #Try to get page number from the relevant field's evidence
-       field_obj = getattr(doc,f.field_name,None)
-       page_num = None
-       snippet = ""
+       field_obj = getattr(doc,finding.field_name,None)
+       page_number = None
+       snippet = None
+
        if field_obj and hasattr(field_obj,"evidence") and field_obj.evidence:
-          page_num = field_obj.evidence.page_number
+          page_number = field_obj.evidence.page_number
           snippet = (getattr(field_obj.evidence,"text_snippet",None) or "").strip()
       
        #  Fall back if text_snippet is empty
@@ -83,57 +112,77 @@ async def validate_node(state: VendorPilotState) -> dict:
 
        findings_dicts.append(
        {
-           "finding_id": f.finding_id,
-           "field_name": f.field_name,
-           "severity": f.severity.value,
-           "message": f.message,
-           "rule_id": f.rule_id,
-           "page_number":page_num,
+           "finding_id": finding.finding_id,
+           "field_name": finding.field_name,
+           "severity": finding.severity.value,
+           "message": finding.message,
+           "rule_id": finding.rule_id,
+           "page_number":page_number,
            "text_snippet":snippet,
        })
        
        
        
 
-    # Persist findings to PostgreSQL
+    # 5. Persist findings to PostgreSQL
     db = SessionLocal()
     try:
-        for f_dict in findings_dicts:
+        for item in findings_dicts:
             db_finding = FindingModel(
-                id=f_dict["finding_id"],
+                id=item["finding_id"],
                 case_id=state["case_id"],
-                field_name=f_dict["field_name"],
-                severity=f_dict["severity"],
-                message=f_dict["message"],
-                rule_id=f_dict["rule_id"],
-                page_number = f_dict.get("page_number"),
-                text_snippet = f_dict.get("text_snippet"),
+                field_name=item["field_name"],
+                severity=item["severity"],
+                message=item["message"],
+                rule_id=item["rule_id"],
+                page_number = item["page_number"],
+                text_snippet = item.get("text_snippet"),
             )
             db.add(db_finding)
         db.commit()
     except Exception as e:
         db.rollback()
-        return {"error": f"Failed to persist findings: {str(e)}"}
+        return {
+           "error": f"Failed to persist findings: {str(e)}",
+           "approval_eligible":False,
+           "requires_human_review":True,
+           }
+    
     finally:
         db.close()
 
-    return {"findings": findings_dicts}
+    # 6 .Fail-closed approval eligibility
+    approval_eligible = (
+       doc.document_type in {
+          "business_registration",
+          "insurance_certificate",
+          "tax_form",
+       }
+       and len(findings_dicts) == 0
+       and len(evidence_issues) == 0
+    )
+
+    return {
+       "findings": findings_dicts,
+       "evidence_issues": evidence_issues,
+       "approval_eligible": approval_eligible,
+       "requires_human_review": not approval_eligible,
+
+    }
 
 
 
 def route_decision(state:VendorPilotState)->str:
-  """
-    Conditional routing:
-    - Extraction error → human_review
-    - CRITICAL finding → human_review
-    - Otherwise → auto_approve
-  """
-
+  
   if state.get("error"):
     return "human_review"
-  findings = state.get("findings",[])
-  has_blocking = any(f.get("severity") in ("critical","high") for f in findings)
-  return "human_review" if has_blocking else "auto_approve"
+  if not state.get("approval_eligible",False):
+    return "human_review"
+  
+  return "auto_approve"
+
+
+
 
 async def auto_approve_node(state:VendorPilotState)->dict:
   """No critical issues; auto-complete"""
